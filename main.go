@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"time"
 )
 
 const (
@@ -50,16 +51,14 @@ func (p *Player) Move(direction string) {
 }
 
 func render(g *Game) {
+	// Clear screen.
+	fmt.Print("\033[2J")
+	moveCursorToCell(0, 0)
 
-	// Clears screen on Linux.
-	// Different codes exist for different OS.
-	fmt.Print("\033[H\033[2J")
-
-	fmt.Println()
 	board := *g.Board
 
-	board[g.Player.X()][g.Player.Y()] = empty
-	board[g.Player.X()][g.Player.Y()] = g.Player.symbol
+	board[g.Player.Y()][g.Player.X()] = empty
+	board[g.Player.Y()][g.Player.X()] = g.Player.symbol
 
 	for i := range len(board) {
 		for j := range len(board[0]) {
@@ -67,9 +66,17 @@ func render(g *Game) {
 		}
 		fmt.Println()
 	}
+
+}
+
+func moveCursorToCell(line, column int) {
+	// Cell width to height ratio is 2:1
+	fmt.Printf("\033[%d;%df", line+1, column*2+1)
 }
 
 func main() {
+
+	fmt.Print("\033[=16h")
 
 	board := [size][size]int{}
 	player := Player{0, 0, pacman}
@@ -79,7 +86,30 @@ func main() {
 		player,
 	}
 
-	for true {
-		render(&game)
+	gameLoop := time.NewTicker(time.Second)
+	done := make(chan bool)
+
+
+	render(&game)
+
+
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case <-gameLoop.C:
+				moveCursorToCell(game.Player.Y(), game.Player.X())
+				fmt.Print("0")
+				game.Player.Move("right")
+				moveCursorToCell(game.Player.Y(), game.Player.X())
+				fmt.Print("1")
+			}
+		}
+	}()
+
+	for {
+		time.Sleep(1 * time.Second)
 	}
+
 }
