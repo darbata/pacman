@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"time"
+	"github.com/eiannone/keyboard"
 )
 
 const (
@@ -13,10 +15,20 @@ const (
 	wall = 3
 )
 
+type Direction int
+
+const (
+	right Direction = iota
+	left 
+	down
+	up 
+)
+
 type Player struct {
 	x int
 	y int
 	symbol int
+	direction Direction
 }
 
 
@@ -37,15 +49,15 @@ func (p *Player) Symbol() int {
 	return p.symbol
 }
 
-func (p *Player) Move(direction string) {
-	switch direction {
-	case "up":
+func (p *Player) Move(dir Direction) {
+	switch dir {
+	case up:
 		p.y--
-	case "down":
+	case down:
 		p.y++
-	case "left":
+	case left:
 		p.x--
-	case "right":
+	case right:
 		p.x++
 	}
 }
@@ -56,9 +68,6 @@ func render(g *Game) {
 	moveCursorToCell(0, 0)
 
 	board := *g.Board
-
-	board[g.Player.Y()][g.Player.X()] = empty
-	board[g.Player.Y()][g.Player.X()] = g.Player.symbol
 
 	for i := range len(board) {
 		for j := range len(board[0]) {
@@ -74,12 +83,67 @@ func moveCursorToCell(line, column int) {
 	fmt.Printf("\033[%d;%df", line+1, column*2+1)
 }
 
+func renderPlayerPosition(game *Game) {
+	moveCursorToCell(game.Player.Y(), game.Player.X())
+	fmt.Print(empty)
+	game.Player.Move(game.Player.direction)
+	moveCursorToCell(game.Player.Y(), game.Player.X())
+	fmt.Print(game.Player.symbol)
+}
+
+func listenToPlayerInput(input chan<- Direction) {
+	keysEvents, err := keyboard.GetKeys(10)
+	if err != nil {
+		panic(err)
+	}
+	defer func() {
+		_ = keyboard.Close()
+	}()
+
+	for {
+		event := <-keysEvents
+
+		if event.Err != nil {
+			panic(event.Err)
+		}
+
+		if event.Key == keyboard.KeyEsc || event.Key == keyboard.KeyCtrlC {
+			os.Exit(1)
+		}
+
+		switch event.Rune {
+		case 'w':
+			input <- up
+		case 's':
+			input <- down
+		case 'a':
+			input <- left
+		case 'd':
+			input <- right
+		}	
+	}
+}
+
+func updatePlayerDirection(p *Player, input <-chan Direction) {
+	for {
+		dir := <-input
+
+		// Player is already moving in this direction no need to update.
+		if (dir == p.direction) {
+			continue
+		}
+
+		p.direction = dir
+	}
+}
+
+
 func main() {
 
 	fmt.Print("\033[=16h")
 
 	board := [size][size]int{}
-	player := Player{0, 0, pacman}
+	player := Player{0, 0, pacman, right}
 
 	game := Game{
 		&board,
@@ -89,21 +153,18 @@ func main() {
 	gameLoop := time.NewTicker(time.Second)
 	done := make(chan bool)
 
-
+	input := make(chan Direction, 1)
 	render(&game)
 
-
+	go updatePlayerDirection(&game.Player, input)
+	go listenToPlayerInput(input)
 	go func() {
 		for {
 			select {
 			case <-done:
 				return
 			case <-gameLoop.C:
-				moveCursorToCell(game.Player.Y(), game.Player.X())
-				fmt.Print("0")
-				game.Player.Move("right")
-				moveCursorToCell(game.Player.Y(), game.Player.X())
-				fmt.Print("1")
+				renderPlayerPosition(&game)
 			}
 		}
 	}()
