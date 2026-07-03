@@ -52,12 +52,25 @@ func (p *Player) Symbol() int {
 func (p *Player) Move(dir Direction) {
 	switch dir {
 	case up:
+		if p.Y() <= 0 {
+			break
+		}
 		p.y--
 	case down:
+		if p.Y() >= size - 1 {
+			break
+		}
 		p.y++
 	case left:
+		if p.X() <= 0 {
+			break
+		}
 		p.x--
 	case right:
+		if p.X() >= size - 1 {
+			break
+		}
+
 		p.x++
 	}
 }
@@ -91,6 +104,7 @@ func renderPlayerPosition(game *Game) {
 	fmt.Print(game.Player.symbol)
 }
 
+// Go does not have easy way to listen to key presses without the use of `enter`, relying on a package here.
 func listenToPlayerInput(input chan<- Direction) {
 	keysEvents, err := keyboard.GetKeys(10)
 	if err != nil {
